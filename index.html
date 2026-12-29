@@ -176,7 +176,7 @@ const vistas={
    ${inp('nombre','text','Producto, ej. Suavizante',id?'readonly':'required')}${inp('categoria','text','Categoría','required list="cats"')}
    <datalist id="cats">${['Suavizantes','Desinfectantes para piso','Jabones líquidos','Detergentes líquidos','Desengrasantes'].map(c=>`<option>${c}`).join('')}</datalist>
    ${id?inp('aroma','text','Aroma','')+inp('presentacion','text','Presentación')+inp('precio','number','Precio'):'<input name="aromas" placeholder="Aromas separados por coma: Manzana verde, Bebé, Chicle" style="flex:1;min-width:280px">'+pres}
-   ${inp('minimo','number','Stock mínimo')}<label>Imagen <input type="file" name="foto" accept="image/*"></label><button class="p">Guardar</button></form>
+   <label>Imagen <input type="file" name="foto" accept="image/*"></label><button class="p">Guardar</button></form>
   ${tabla(['Producto','Categoría','Precio',''],D.productos.map(x=>fila([esc(nom(x)),esc(x.categoria),Number(x.precio)?$$(x.precio):'Sin precio',btn('Cambiar',`editando=D.productos.find(p=>p.id=='${x.id}');ver();scrollTo(0,0)`)])))}
   <h2>Jornal diario</h2><form class="box" onsubmit="event.preventDefault();hacer('jornal',{valor:this.v.value})"><input name="v" type="number" min="0" value="${esc(j)}" required><button class="p">Guardar jornal</button></form>`;
  },
@@ -210,7 +210,7 @@ const vistas={
  }
 };
 async function producto(f){
-  const base={nombre:f.nombre.value.trim(),categoria:f.categoria.value,minimo:f.minimo.value};
+  const base={nombre:f.nombre.value.trim(),categoria:f.categoria.value};
   let lista=[], foto='';
   if(editando.precio!==undefined&&editando.id){
     lista=[{...base,id:editando.id,aroma:f.aroma.value,presentacion:f.presentacion.value,precio:f.precio.value,ganancia:''}];
