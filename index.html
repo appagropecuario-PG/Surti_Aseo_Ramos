@@ -6,7 +6,7 @@
 :root{--f:#eef6f7;--c:#fff;--t:#10333d;--a:#007c89;--l:#c4dde0;--r:#c4162a;--rf:#fde8ea}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--f:#0e1f25;--c:#173039;--t:#e6f4f5;--a:#19939f;--l:#2c4d56;--r:#ff7b86;--rf:#43212a}}
 *{box-sizing:border-box}body{margin:0;background:var(--f);color:var(--t);font:15px Figtree,system-ui,sans-serif}
-header{background:var(--a);color:#fff;padding:12px}h1{margin:0 0 8px;font-size:22px}h2{font-size:18px;margin:22px 0 8px}
+header{position:sticky;top:0;z-index:2;background:var(--a);color:#fff;padding:12px}h1{margin:0 0 8px;font-size:22px}h2{font-size:18px;margin:22px 0 8px}
 nav{display:flex;gap:4px;overflow:auto}main{max-width:1000px;margin:auto;padding:12px}
 button,input,select{font:inherit;padding:8px 10px;border:1px solid var(--l);border-radius:6px;background:var(--c);color:var(--t)}
 button{cursor:pointer;font-weight:600}.p,nav .on{background:var(--a);color:#fff}nav .on{background:#fff;color:#10333d}nav button{background:transparent;color:#fff}
@@ -109,16 +109,28 @@ function formMov(l){
 }
 function existencias(l,extra){
   const r=x=>Math.round(x*1000)/1000;
-  const filas=l.map(p=>{const s=stock(p.id), bajo=s.hay<=Number(p.minimo);
+  const filas=l.map(p=>{const s=stock(p.id), bajo=s.hay<=Number(p.minimo||0);
     return fila([esc(nom(p))+(p.unidad?' ('+p.unidad+')':''),r(s.ent),r(extra?s.ven:s.sal),...(extra?[r(s.sal)]:[]),r(s.hay),$$(s.hay*p.costo),bajo?'Reponer':'Bien',...(extra?[]:[btn('Cambiar',`editando=D.insumos.find(x=>x.id=='${p.id}');ver()`)])],bajo?'debe':'');});
   const movs=D.movimientos.filter(m=>l.some(p=>p.id==m.producto)).reverse();
+  const hist=m=>m.presentacion?m.cantpres+' '+m.presentacion+(m.costopres?' a '+$$(m.costopres):''):r(m.cantidad);
   return `<div class="row">${kpi('Valor total',$$(suma(l,p=>stock(p.id).hay*p.costo)))}</div>`+
    tabla(extra?['Producto','Entradas','Vendido','Otras salidas','Listos','Valor','Estado']:['Insumo','Entradas','Salidas','Existencia','Valor','Estado',''],filas)+
-   '<h2>Movimientos</h2>'+tabla(['Fecha','Nombre','Tipo','Cantidad','Nota'],movs.map(m=>fila([dia(m.fecha),esc(nom(l.find(p=>p.id==m.producto))),m.tipo,m.cantidad,esc(m.nota)])));
+   '<h2>Movimientos</h2>'+tabla(['Fecha','Nombre','Tipo','Cantidad','Nota'],movs.map(m=>fila([dia(m.fecha),esc(nom(l.find(p=>p.id==m.producto))),m.tipo,esc(hist(m)),esc(m.nota)])));
+}
+const PRES=['Litro','Galón','Cuñete','Tarro x 20 L','Caneca x 200 L','ml','kg','Unidad'];
+let modo='Entrada', catIns='';
+function formInsumo(){
+  const cats=[...new Set(D.insumos.map(i=>i.categoria).filter(Boolean))], ent=modo==='Entrada';
+  return `<div class="row">${['Entrada','Salida'].map(m=>`<button type="button" class="${modo===m?'p':''}" onclick="modo='${m}';ver()">${m==='Entrada'?'➕ Ingreso':'➖ Salida'}</button>`).join('')}</div>
+  <form class="box" onsubmit="event.preventDefault();const f=this;hacer('moverInsumo',{tipo:modo,insumo:f.i.value,presentacion:f.p.value,cant:f.c.value,costo:f.v?f.v.value:'',nota:f.n.value})">
+  <select aria-label="Categoría" onchange="catIns=this.value;ver()"><option value="">Todas las categorías${cats.map(c=>`<option value="${esc(c)}" ${c===catIns?'selected':''}>${esc(c)}`).join('')}</select>
+  <select name="i" required>${D.insumos.filter(i=>!catIns||i.categoria===catIns).map(i=>`<option value="${i.id}">${esc(i.nombre)}`).join('')}</select>
+  <select name="p" aria-label="Presentación">${opc(PRES)}</select><input name="c" type="number" min="0.001" step="any" required placeholder="Cantidad">
+  ${ent?'<input name="v" type="number" min="1" step="any" required placeholder="Costo por presentación">':''}<input name="n" placeholder="Proveedor, factura o motivo"><button class="p">Registrar ${ent?'ingreso':'salida'}</button></form>`;
 }
 async function guardarInsumo(f){
   const d={id:editando.id};
-  ['nombre','unidad','costo','minimo'].forEach(k=>d[k]=f[k].value);
+  ['nombre','categoria'].forEach(k=>d[k]=f[k].value);
   const prev=editando; editando={};
   if(!await hacer('insumo',d)) editando=prev;
 }
@@ -159,28 +171,27 @@ const vistas={
  Precios(){
   const p=editando.precio!==undefined?editando:{}, id=p.id, j=D.config.find(c=>c.id==='jornal')?.valor||'';
   const inp=(n,t,ph,extra='required')=>`<input name="${n}" type="${t}" ${t==='number'?'min="0"':''} ${extra} placeholder="${ph}" value="${esc(p[n])}">`;
-  const pres=id?'':['20 L','3 L','1 L'].map(x=>`<div class="row pres"><input value="${x}" aria-label="Presentación"><input type="number" min="0" step="any" placeholder="Ganancia %"></div>`).join('');
+  const pres=id?'':['20 L','3 L','1 L'].map(x=>`<div class="row pres"><input value="${x}" aria-label="Presentación"><input type="number" min="0" step="any" placeholder="Precio"></div>`).join('');
   main.innerHTML=`<h2>${id?'Cambiar '+esc(nom(p)):'Nuevo producto'}</h2><form class="box" onsubmit="event.preventDefault();producto(this)">
    ${inp('nombre','text','Producto, ej. Suavizante',id?'readonly':'required')}${inp('categoria','text','Categoría','required list="cats"')}
    <datalist id="cats">${['Suavizantes','Desinfectantes para piso','Jabones líquidos','Detergentes líquidos','Desengrasantes'].map(c=>`<option>${c}`).join('')}</datalist>
-   ${id?inp('aroma','text','Aroma','')+inp('presentacion','text','Presentación')+inp('ganancia','number','Ganancia %','')+inp('precio','number','Precio (se calcula con la ganancia)','')+`<span>Costo de fabricación: ${$$(p.costo)}</span>`:'<input name="aromas" placeholder="Aromas separados por coma: Manzana verde, Bebé, Chicle" style="flex:1;min-width:280px">'+pres}
+   ${id?inp('aroma','text','Aroma','')+inp('presentacion','text','Presentación')+inp('precio','number','Precio'):'<input name="aromas" placeholder="Aromas separados por coma: Manzana verde, Bebé, Chicle" style="flex:1;min-width:280px">'+pres}
    ${inp('minimo','number','Stock mínimo')}<label>Imagen <input type="file" name="foto" accept="image/*"></label><button class="p">Guardar</button></form>
-  ${tabla(['Producto','Categoría','Costo','Ganancia','Precio',''],D.productos.map(x=>fila([esc(nom(x)),esc(x.categoria),$$(x.costo),x.ganancia===''||x.ganancia==null?'':esc(x.ganancia)+' %',Number(x.precio)?$$(x.precio):'Sin fabricar',btn('Cambiar',`editando=D.productos.find(p=>p.id=='${x.id}');ver();scrollTo(0,0)`)])))}
+  ${tabla(['Producto','Categoría','Precio',''],D.productos.map(x=>fila([esc(nom(x)),esc(x.categoria),Number(x.precio)?$$(x.precio):'Sin precio',btn('Cambiar',`editando=D.productos.find(p=>p.id=='${x.id}');ver();scrollTo(0,0)`)])))}
   <h2>Jornal diario</h2><form class="box" onsubmit="event.preventDefault();hacer('jornal',{valor:this.v.value})"><input name="v" type="number" min="0" value="${esc(j)}" required><button class="p">Guardar jornal</button></form>`;
  },
  Bodega(){ main.innerHTML='<h2>Productos listos para vender</h2>'+formMov(D.productos)+existencias(D.productos,true); },
  Inventario(){
   const p=editando.unidad!==undefined?editando:{};
   main.innerHTML=`<h2>${p.id?'Cambiar insumo':'Nuevo insumo'}</h2><form class="box" onsubmit="event.preventDefault();guardarInsumo(this)">
-   <input name="nombre" required placeholder="Insumo o envase" value="${esc(p.nombre)}"><select name="unidad">${opc(['L','kg','g','ml','unidad'],p.unidad)}</select>
-   <input name="costo" type="number" min="0" step="any" required placeholder="Precio de compra por unidad" value="${esc(p.costo)}"><input name="minimo" type="number" min="0" step="any" required placeholder="Mínimo" value="${esc(p.minimo)}"><button class="p">Guardar insumo</button></form>
-  <h2>Ingreso y salida</h2>${formMov(D.insumos)}${existencias(D.insumos,false)}`;
+   <input name="nombre" required placeholder="Insumo o envase" value="${esc(p.nombre)}"><input name="categoria" required list="catsI" placeholder="Categoría" value="${esc(p.categoria)}"><datalist id="catsI"><option>Bases<option>Aromas<option>Colorantes<option>Químicos<option>Envases</datalist><button class="p">Guardar insumo</button></form>
+  <h2>Ingreso y salida</h2>${formInsumo()}${existencias(D.insumos,false)}`;
  },
  'Fabricación'(){
   const ins=`<div class="row ins"><select aria-label="Insumo"><option value="">Insumo${D.insumos.map(i=>`<option value="${i.id}">${esc(i.nombre)} (${i.unidad}, hay ${Math.round(stock(i.id).hay*1000)/1000})`).join('')}</select><input type="number" min="0" step="any" placeholder="Cantidad usada"></div>`;
   main.innerHTML=`<h2>Registrar fabricación</h2><form class="box" oninput="calcular(this)" onsubmit="event.preventDefault();fabricar(this)">
    <select name="producto" required><option value="">Producto a fabricar${opcP(D.productos)}</select><input name="cantidad" type="number" min="1" required placeholder="Unidades fabricadas">
-   <div style="width:100%">${ins.repeat(4)}</div>${btn('Agregar insumo',"const r=this.form.querySelectorAll('.ins'),n=r[0].cloneNode(true);n.querySelector('input').value='';r[r.length-1].after(n)")}<label>Ganancia % <input name="ganancia" type="number" min="0" step="any" required></label><output style="width:100%;font-weight:800"></output><button class="p">Fabricar y enviar a bodega</button></form>
+   <div style="width:100%">${ins.repeat(4)}</div>${btn('Agregar insumo',"const r=this.form.querySelectorAll('.ins'),n=r[0].cloneNode(true);n.querySelector('input').value='';r[r.length-1].after(n)")}<label>Ganancia % <input name="ganancia" type="number" min="0" step="any" placeholder="Opcional"></label><output style="width:100%;font-weight:800"></output><button class="p">Fabricar y enviar a bodega</button></form>
   <h2>Historial</h2>${tabla(['Fecha','Producto','Unidades','Insumos usados','Costo'],D.fabricaciones.slice().reverse().map(x=>fila([dia(x.fecha),esc(nom(D.productos.find(p=>p.id==x.producto))),x.cantidad,esc(x.detalle),$$(x.costo)])))}`;
  },
  Costos(){
@@ -202,12 +213,12 @@ async function producto(f){
   const base={nombre:f.nombre.value.trim(),categoria:f.categoria.value,minimo:f.minimo.value};
   let lista=[], foto='';
   if(editando.precio!==undefined&&editando.id){
-    lista=[{...base,id:editando.id,aroma:f.aroma.value,presentacion:f.presentacion.value,precio:f.precio.value,ganancia:f.ganancia.value}];
+    lista=[{...base,id:editando.id,aroma:f.aroma.value,presentacion:f.presentacion.value,precio:f.precio.value,ganancia:''}];
   }else{
     const aromas=f.aromas.value.split(',').map(x=>x.trim()).filter(Boolean);
     for(const r of f.querySelectorAll('.pres')){
-      const [pr,ganancia]=[...r.children].map(x=>x.value.trim());
-      if(pr) (aromas.length?aromas:['']).forEach(aroma=>lista.push({...base,aroma,presentacion:pr,ganancia}));
+      const [pr,precio]=[...r.children].map(x=>x.value.trim());
+      if(pr) (aromas.length?aromas:['']).forEach(aroma=>lista.push({...base,aroma,presentacion:pr,precio,ganancia:''}));
     }
     if(!lista.length) return alert('Escriba al menos una presentación');
   }
