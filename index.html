@@ -134,15 +134,34 @@ async function guardarInsumo(f){
   const prev=editando; editando={};
   if(!await hacer('insumo',d)) editando=prev;
 }
+const FAB={L:[['ml',.001],['Litro',1],['Galón',3.785],['Tarro x 20 L',20],['Cuñete',18.9]],kg:[['Gramos',.001],['kg',1]],unidad:[['Unidad',1]]};
+const bases=()=>[...new Set(D.productos.map(p=>[p.nombre,p.aroma].filter(Boolean).join(' ')))];
 function calcular(f){
-  const total=[...f.querySelectorAll('.ins')].reduce((s,r)=>s+(D.insumos.find(i=>i.id==r.querySelector('select').value)?.costo||0)*r.querySelector('input').value,0);
-  const cant=Number(f.cantidad.value), g=f.ganancia.value;
-  if(!cant||!total) return f.querySelector('output').textContent='';
-  const u=total/cant, precio=Math.ceil(u*(1+g/100)/100)*100;
-  f.querySelector('output').textContent='Costo por unidad: '+$$(u)+(g===''?'':' · Precio de venta: '+$$(precio)+' · Ganancia por unidad: '+$$(precio-u));
+  const s=f.producto;
+  if(s.dataset.base!==f.base.value){
+    s.dataset.base=f.base.value;
+    s.innerHTML='<option value="">Presentación'+D.productos.filter(p=>[p.nombre,p.aroma].filter(Boolean).join(' ')===f.base.value).map(p=>`<option value="${p.id}">${esc(p.presentacion)}`).join('');
+  }
+  let total=0;
+  f.querySelectorAll('.ins').forEach(r=>{
+    const [ins,und]=r.querySelectorAll('select'), x=D.insumos.find(i=>i.id==ins.value), lista=FAB[x?.unidad]||[];
+    if(und.dataset.base!==(x?.unidad||'')){
+      und.dataset.base=x?.unidad||'';
+      und.innerHTML=lista.map(([n,k])=>`<option value="${n}" ${k===1?'selected':''}>${n}`).join('')||'<option value="">Unidad';
+    }
+    const costo=(x?.costo||0)*(lista.find(u=>u[0]===und.value)?.[1]||0)*r.querySelector('input').value;
+    total+=costo; r.querySelector('output').textContent=costo?$$(costo):'$ 0';
+  });
+  const cant=Number(f.cantidad.value), g=f.ganancia.value, u=total/cant;
+  let txt='Costo total de producción: '+$$(total);
+  if(cant&&total){
+    txt+=' · Por unidad: '+$$(u);
+    if(g!==''){const precio=Math.ceil(u*(1+g/100)/100)*100; txt+=' · Precio de venta: '+$$(precio);}
+  }
+  f.querySelector('.tot').textContent=txt;
 }
 function fabricar(f){
-  const insumos=[...f.querySelectorAll('.ins')].map(r=>({id:r.querySelector('select').value,cant:r.querySelector('input').value})).filter(i=>i.id&&i.cant);
+  const insumos=[...f.querySelectorAll('.ins')].map(r=>{const [i,u]=r.querySelectorAll('select');return{id:i.value,und:u.value,cant:r.querySelector('input').value}}).filter(i=>i.id&&i.cant);
   hacer('fabricar',{producto:f.producto.value,cantidad:f.cantidad.value,ganancia:f.ganancia.value,insumos});
 }
 const vistas={
@@ -188,10 +207,10 @@ const vistas={
   <h2>Ingreso y salida</h2>${formInsumo()}${existencias(D.insumos,false)}`;
  },
  'Fabricación'(){
-  const ins=`<div class="row ins"><select aria-label="Insumo"><option value="">Insumo${D.insumos.map(i=>`<option value="${i.id}">${esc(i.nombre)} (${i.unidad}, hay ${Math.round(stock(i.id).hay*1000)/1000})`).join('')}</select><input type="number" min="0" step="any" placeholder="Cantidad usada"></div>`;
+  const ins=`<div class="row ins"><select aria-label="Insumo"><option value="">Insumo${D.insumos.map(i=>`<option value="${i.id}">${esc(i.nombre)} (hay ${Math.round(stock(i.id).hay*1000)/1000} ${i.unidad||''})`).join('')}</select><input type="number" min="0" step="any" placeholder="Cantidad usada"><select aria-label="Unidad de medida"><option value="">Unidad</select><span>Costo: <output>$ 0</output></span></div>`;
   main.innerHTML=`<h2>Registrar fabricación</h2><form class="box" oninput="calcular(this)" onsubmit="event.preventDefault();fabricar(this)">
-   <select name="producto" required><option value="">Producto a fabricar${opcP(D.productos)}</select><input name="cantidad" type="number" min="1" required placeholder="Unidades fabricadas">
-   <div style="width:100%">${ins.repeat(4)}</div>${btn('Agregar insumo',"const r=this.form.querySelectorAll('.ins'),n=r[0].cloneNode(true);n.querySelector('input').value='';r[r.length-1].after(n)")}<label>Ganancia % <input name="ganancia" type="number" min="0" step="any" placeholder="Opcional"></label><output style="width:100%;font-weight:800"></output><button class="p">Fabricar y enviar a bodega</button></form>
+   <select name="base" required><option value="">Producto a fabricar${bases().map(b=>`<option value="${esc(b)}">${esc(b)}`).join('')}</select><select name="producto" required><option value="">Presentación</select><input name="cantidad" type="number" min="1" required placeholder="Unidades fabricadas">
+   <div style="width:100%">${ins.repeat(4)}</div>${btn('Agregar insumo',"const r=this.form.querySelectorAll('.ins'),n=r[0].cloneNode(true);n.querySelector('input').value='';n.querySelector('output').textContent='$ 0';r[r.length-1].after(n)")}<label>Ganancia % <input name="ganancia" type="number" min="0" step="any" placeholder="Opcional"></label><output class="tot" style="width:100%;font-weight:800;font-size:18px">Costo total de producción: $ 0</output><button class="p">Fabricar y enviar a bodega</button></form>
   <h2>Historial</h2>${tabla(['Fecha','Producto','Unidades','Insumos usados','Costo'],D.fabricaciones.slice().reverse().map(x=>fila([dia(x.fecha),esc(nom(D.productos.find(p=>p.id==x.producto))),x.cantidad,esc(x.detalle),$$(x.costo)])))}`;
  },
  Costos(){
