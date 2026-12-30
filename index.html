@@ -136,11 +136,22 @@ async function guardarInsumo(f){
 }
 const FAB={L:[['ml',.001],['Litro',1],['Galón',3.785],['Tarro x 20 L',20],['Cuñete',18.9]],kg:[['Gramos',.001],['kg',1]],unidad:[['Unidad',1]]};
 const bases=()=>[...new Set(D.productos.map(p=>[p.nombre,p.aroma].filter(Boolean).join(' ')))];
+// cuánto trae una presentación, en litros, kilos o unidades
+function tam(pres, medida) {
+  if (medida === 'Unidad') return 1;
+  const t = String(pres).toLowerCase().replace(',', '.'), n = parseFloat((t.match(/[\d.]+/) || [1])[0]);
+  if (t.includes('gal')) return n * 3.785;
+  if (t.includes('cuñ') && !/\d/.test(t)) return 18.9;
+  return /ml\b|\d\s*(g|gr|gramos)\b/.test(t) ? n / 1000 : n;
+}
+const delBase=b=>D.productos.filter(p=>[p.nombre,p.aroma].filter(Boolean).join(' ')===b);
 function calcular(f){
-  const s=f.producto;
-  if(s.dataset.base!==f.base.value){
-    s.dataset.base=f.base.value;
-    s.innerHTML='<option value="">Presentación'+D.productos.filter(p=>[p.nombre,p.aroma].filter(Boolean).join(' ')===f.base.value).map(p=>`<option value="${p.id}">${esc(p.presentacion)}`).join('');
+  const env=f.querySelector('.env');
+  if(env.dataset.base!==f.base.value){
+    env.dataset.base=f.base.value;
+    const l=delBase(f.base.value), t=l.map(p=>p.presentacion).join(' ').toLowerCase();
+    f.medida.value=/kg|\d\s*(g|gr)\b/.test(t)?'Kg':/unid/.test(t)?'Unidad':'Litros';
+    env.innerHTML=l.map(p=>`<div class="row"><b>${esc(p.presentacion)}</b><input type="number" min="0" step="1" data-id="${p.id}" placeholder="¿Cuántos envases?"><span></span></div>`).join('')||'Elija el producto';
   }
   let total=0;
   f.querySelectorAll('.ins').forEach(r=>{
@@ -152,17 +163,23 @@ function calcular(f){
     const costo=(x?.costo||0)*(lista.find(u=>u[0]===und.value)?.[1]||0)*r.querySelector('input').value;
     total+=costo; r.querySelector('output').textContent=costo?$$(costo):'$ 0';
   });
-  const cant=Number(f.cantidad.value), g=f.ganancia.value, u=total/cant;
-  let txt='Costo total de producción: '+$$(total);
-  if(cant&&total){
-    txt+=' · Por unidad: '+$$(u);
-    if(g!==''){const precio=Math.ceil(u*(1+g/100)/100)*100; txt+=' · Precio de venta: '+$$(precio);}
-  }
-  f.querySelector('.tot').textContent=txt;
+  const prod=Number(f.producido.value), g=f.ganancia.value, m=f.medida.value;
+  let envasado=0;
+  env.querySelectorAll('input').forEach(i=>{
+    const p=D.productos.find(x=>x.id==i.dataset.id), s=tam(p.presentacion,m), n=Number(i.value);
+    envasado+=s*n;
+    const c=prod?total/prod*s:0;
+    i.nextElementSibling.textContent=c?'Costo c/u: '+$$(c)+(g===''?'':' · Venta: '+$$(Math.ceil(c*(1+g/100)/100)*100)):'';
+  });
+  const falta=Math.round((prod-envasado)*1000)/1000, out=f.querySelector('.cuadre');
+  out.textContent=`Envasado: ${Math.round(envasado*1000)/1000} de ${prod} ${m}`+(!prod?'':falta>0?` · Faltan ${falta}`:falta<0?` · Sobran ${-falta}`:' · Coincide ✔');
+  out.className='cuadre'+(prod&&falta?' debe':'');
+  f.querySelector('.tot').textContent='Costo total de producción: '+$$(total)+(prod&&total?' · Por '+(m==='Litros'?'litro':m==='Kg'?'kg':'unidad')+': '+$$(total/prod):'');
 }
 function fabricar(f){
   const insumos=[...f.querySelectorAll('.ins')].map(r=>{const [i,u]=r.querySelectorAll('select');return{id:i.value,und:u.value,cant:r.querySelector('input').value}}).filter(i=>i.id&&i.cant);
-  hacer('fabricar',{producto:f.producto.value,cantidad:f.cantidad.value,ganancia:f.ganancia.value,insumos});
+  const salidas=[...f.querySelectorAll('.env input')].map(i=>({id:i.dataset.id,cant:i.value}));
+  hacer('fabricar',{producido:f.producido.value,medida:f.medida.value,ganancia:f.ganancia.value,insumos,salidas});
 }
 const vistas={
  Ventas(){
@@ -209,8 +226,8 @@ const vistas={
  'Fabricación'(){
   const ins=`<div class="row ins"><select aria-label="Insumo"><option value="">Insumo${D.insumos.map(i=>`<option value="${i.id}">${esc(i.nombre)} (hay ${Math.round(stock(i.id).hay*1000)/1000} ${i.unidad||''})`).join('')}</select><input type="number" min="0" step="any" placeholder="Cantidad usada"><select aria-label="Unidad de medida"><option value="">Unidad</select><span>Costo: <output>$ 0</output></span></div>`;
   main.innerHTML=`<h2>Registrar fabricación</h2><form class="box" oninput="calcular(this)" onsubmit="event.preventDefault();fabricar(this)">
-   <select name="base" required><option value="">Producto a fabricar${bases().map(b=>`<option value="${esc(b)}">${esc(b)}`).join('')}</select><select name="producto" required><option value="">Presentación</select><input name="cantidad" type="number" min="1" required placeholder="Unidades fabricadas">
-   <div style="width:100%">${ins.repeat(4)}</div>${btn('Agregar insumo',"const r=this.form.querySelectorAll('.ins'),n=r[0].cloneNode(true);n.querySelector('input').value='';n.querySelector('output').textContent='$ 0';r[r.length-1].after(n)")}<label>Ganancia % <input name="ganancia" type="number" min="0" step="any" placeholder="Opcional"></label><output class="tot" style="width:100%;font-weight:800;font-size:18px">Costo total de producción: $ 0</output><button class="p">Fabricar y enviar a bodega</button></form>
+   <select name="base" required><option value="">Producto a fabricar${bases().map(b=>`<option value="${esc(b)}">${esc(b)}`).join('')}</select><select name="medida" aria-label="Medida">${opc(['Litros','Kg','Unidad'])}</select><input name="producido" type="number" min="0.001" step="any" required placeholder="Cantidad a producir">
+   <div style="width:100%">${ins.repeat(4)}</div>${btn('Agregar insumo',"const r=this.form.querySelectorAll('.ins'),n=r[0].cloneNode(true);n.querySelector('input').value='';n.querySelector('output').textContent='$ 0';r[r.length-1].after(n)")}<label>Ganancia % <input name="ganancia" type="number" min="0" step="any" placeholder="Opcional"></label><output class="tot" style="width:100%;font-weight:800;font-size:18px">Costo total de producción: $ 0</output><h2 style="width:100%">Envasado</h2><div class="env" style="width:100%">Elija el producto</div><output class="cuadre" style="width:100%"></output><button class="p">Fabricar y enviar a bodega</button></form>
   <h2>Historial</h2>${tabla(['Fecha','Producto','Unidades','Insumos usados','Costo'],D.fabricaciones.slice().reverse().map(x=>fila([dia(x.fecha),esc(nom(D.productos.find(p=>p.id==x.producto))),x.cantidad,esc(x.detalle),$$(x.costo)])))}`;
  },
  Costos(){
