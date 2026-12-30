@@ -16,10 +16,10 @@ button{cursor:pointer;font-weight:600}.p,nav .on{background:var(--a);color:#fff}
 form,.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .sc{overflow:auto}table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px solid var(--l);text-align:left}
 .debe{color:var(--r);background:var(--rf);font-weight:800}.k b{display:block;font-size:22px}.k{flex:1;min-width:150px}
-dialog{background:var(--c);color:var(--t);border:1px solid var(--l);border-radius:10px;width:min(560px,94vw)}dialog .row{margin:8px 0}
+dialog{background:var(--c);color:var(--t);border:1px solid var(--l);border-radius:10px;width:min(560px,94vw);padding:0}dialog>div{padding:4px 16px 12px}dialog .row{margin:8px 0}
 </style></head><body>
 <header><h1>Tienda de aseo</h1><nav></nav></header><main>Conectando…</main>
-<dialog></dialog>
+<dialog onclick="if(event.target===this)this.close()"></dialog>
 <script>
 const $=s=>document.querySelector(s), main=$('main');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -100,7 +100,7 @@ let familia='';
 function abrir(i){
   familia=familias()[i];
   const l=D.productos.filter(p=>p.nombre===familia);
-  $('dialog').innerHTML=`<h2>${esc(familia)}</h2>`+[...new Set(l.map(p=>p.aroma))].map(a=>`<b>${esc(a)}</b><div class="row">${l.filter(p=>p.aroma===a).map(p=>`<button onclick="add('${p.id}',1);abrir(${i})">${esc(p.presentacion)} · ${$$(p.precio)}<br><small>Bodega ${stock(p.id).hay}${cart[p.id]?' · lleva '+cart[p.id]:''}</small></button>`).join('')}</div>`).join('')+`<button class="p" onclick="$('dialog').close()">Listo</button>`;
+  $('dialog').innerHTML=`<div><h2>${esc(familia)}</h2>`+[...new Set(l.map(p=>p.aroma))].map(a=>`<b>${esc(a)}</b><div class="row">${l.filter(p=>p.aroma===a).map(p=>`<button onclick="add('${p.id}',1);$('dialog').close()">${esc(p.presentacion)} · ${$$(p.precio)}<br><small>Bodega ${stock(p.id).hay}${cart[p.id]?' · lleva '+cart[p.id]:''}</small></button>`).join('')}</div>`).join('')+'</div>';
   if(!$('dialog').open) $('dialog').showModal();
 }
 function formMov(l){
