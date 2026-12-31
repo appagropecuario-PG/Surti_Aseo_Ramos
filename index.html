@@ -207,7 +207,7 @@ const vistas={
  Precios(){
   const p=editando.precio!==undefined?editando:{}, id=p.id, j=D.config.find(c=>c.id==='jornal')?.valor||'';
   const inp=(n,t,ph,extra='required')=>`<input name="${n}" type="${t}" ${t==='number'?'min="0"':''} ${extra} placeholder="${ph}" value="${esc(p[n])}">`;
-  const pres=id?'':['20 L','3 L','1 L'].map(x=>`<div class="row pres"><input value="${x}" aria-label="Presentación"><input type="number" min="0" step="any" placeholder="Precio"></div>`).join('');
+  const pres=id?'':`<div class="row" style="width:100%"><label>Tipo de producto <select onchange="this.closest('form').querySelector('.lista').innerHTML=filasPres(this.value)">${opc(Object.keys(TIPOS))}</select></label><small>Ponga precio solo a las presentaciones que vende.</small></div><div class="lista row" style="width:100%">${filasPres('Líquido')}</div>`;
   main.innerHTML=`<h2>${id?'Cambiar '+esc(nom(p)):'Nuevo producto'}</h2><form class="box" onsubmit="event.preventDefault();producto(this)">
    ${inp('nombre','text','Producto, ej. Suavizante',id?'readonly':'required')}${inp('categoria','text','Categoría','required list="cats"')}
    <datalist id="cats">${['Suavizantes','Desinfectantes para piso','Jabones líquidos','Detergentes líquidos','Desengrasantes'].map(c=>`<option>${c}`).join('')}</datalist>
@@ -245,6 +245,8 @@ const vistas={
   ${tabla(['Fecha','Tipo','Concepto','Valor'],gs.map(x=>fila([x.fecha,x.tipo,esc(x.concepto),$$(x.valor)])))}`;
  }
 };
+const TIPOS={'Líquido':['20 L','3 L','1 L','800 ml','500 ml','250 ml'],'Peso (kg o g)':['1 kg','500 g','250 g'],'Por unidad':['Unidad']};
+const filasPres=t=>[...TIPOS[t],''].map(x=>`<div class="row pres"><input value="${x}" placeholder="Otra presentación" aria-label="Presentación"><input type="number" min="0" step="any" placeholder="Precio"></div>`).join('');
 async function producto(f){
   const base={nombre:f.nombre.value.trim(),categoria:f.categoria.value};
   let lista=[], foto='';
@@ -254,9 +256,9 @@ async function producto(f){
     const aromas=f.aromas.value.split(',').map(x=>x.trim()).filter(Boolean);
     for(const r of f.querySelectorAll('.pres')){
       const [pr,precio]=[...r.children].map(x=>x.value.trim());
-      if(pr) (aromas.length?aromas:['']).forEach(aroma=>lista.push({...base,aroma,presentacion:pr,precio,ganancia:''}));
+      if(pr&&precio) (aromas.length?aromas:['']).forEach(aroma=>lista.push({...base,aroma,presentacion:pr,precio,ganancia:''}));
     }
-    if(!lista.length) return alert('Escriba al menos una presentación');
+    if(!lista.length) return alert('Escriba el precio de al menos una presentación');
   }
   const a=f.foto.files[0];
   if(a){
